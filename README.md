@@ -151,6 +151,14 @@ suivants.
 - Le délai « depuis X » prend la couleur de la pastille de la ligne : rouge pour ce qui n'a pas
   encore été vu, bleu pour ce qui attend d'être traité, gris quand la ligne ne compte rien. Les
   pastilles grises — nombre d'événements, état du ticket — ne comptent jamais.
+- Titre, métadonnées et route s'ajustent à une même largeur, mesurée en points. Dans les
+  métadonnées, l'identifiant et le délai passent toujours entiers. Les autres segments ont chacun
+  un plancher et un plafond, et un ordre d'importance : origine d'une notification sans ticket
+  (le message, sur un document), auteur, blocage ou corbeille, nature, extrait. Un segment ne
+  s'affiche que s'il a la place de son plancher, ou de tout son texte s'il est plus court. Les
+  plus importants grandissent d'abord jusqu'à leur plafond, et la place qui reste encore va à ceux
+  que leur plafond a coupés. La nature et l'extrait ne viennent qu'en complément : ils n'entrent
+  que dans la place que les autres laissent une fois servis, sans jamais les rogner.
 - L'état d'un ticket est dessiné comme dans Linear, dans la couleur que Linear lui donne : anneau
   pointillé pour le backlog, anneau vide pour « à faire », anneau à moitié plein pour ce qui est
   commencé, disque coché pour terminé, disque barré pour annulé ou doublon, corbeille pour

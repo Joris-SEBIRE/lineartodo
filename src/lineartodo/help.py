@@ -222,7 +222,11 @@ Visage de la personne concernée, ou l'icône de la section à défaut, surmont�
 notifications. Toutes les vignettes font la même largeur, sinon les titres ne s'aligneraient \
 plus d'une ligne à l'autre. Puis le titre du ticket. Puis des métadonnées constantes : \
 identifiant, personne, délai, état, et un extrait du message. Puis l'équipe, le projet et le \
-cycle.
+cycle. Les trois lignes s'ajustent à la même largeur. Dans les métadonnées, l'identifiant et le \
+délai passent entiers. Les autres ne s'affichent que s'ils ont la place de leur plancher, ou de \
+tout leur texte s'il est plus court, puis grandissent par ordre d'importance — origine, auteur, \
+blocage, nature, extrait — jusqu'à leur plafond, et au-delà s'il reste de la place. La nature et \
+l'extrait ne viennent qu'en complément, dans la place que les autres laissent, sans les rogner.
 
 Le délai prend la couleur de la pastille de la ligne — rouge pour ce qui n'a pas été vu, bleu \
 pour ce qui attend d'être traité — et reste gris sur une ligne qui ne compte rien. Les pastilles \

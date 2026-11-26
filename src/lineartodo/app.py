@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import re
 import sys
 import threading
 import traceback
 from dataclasses import replace
+from functools import lru_cache
 from pathlib import Path
 
 import objc
@@ -67,7 +67,7 @@ from .glyphs import state as _state_glyph, symbol as _symbol
 from .chimes import Bell
 from .config import CONFIG_PATH, Config
 from .engine import build_items, count_stale, now, summarize, summarize_warm
-from .formatting import ago, countdown, join, since, spell, truncate
+from .formatting import ago, countdown, segments, since, spell, truncate
 from .linear import KEYCHAIN_SERVICE, STATUS_PAGE, Linear, LinearError, store_key
 from .models import GROUPS, ORDER, Item, Kind, Person, Snapshot, Work
 from .state import State, acquire_single_instance, log_error, write_status
@@ -90,9 +90,10 @@ MAX_ROWS_PER_GROUP = 15
 # Toutes les images font la même largeur : le badge ne tremble pas pendant l'animation.
 SPINNER_FRAMES = ("◐", "◓", "◑", "◒")
 SPINNER_INTERVAL = 0.13
-TITLE_WIDTH = 70
-DETAIL_WIDTH = 84
-ROUTE_WIDTH = 92
+# Largeur du texte d'une ligne, en points. Titre, métadonnées et route s'y ajustent, mesurés dans
+# leur police : le menu prend la largeur de sa ligne la plus large, et une coupe comptée en
+# caractères laissait du vide à droite des lignes en petits caractères.
+LINE_WIDTH = 560.0
 # Échelle typographique : un rôle, une taille, un seul endroit pour la changer.
 TITLE_FONT = 13.0
 META_FONT = 11.0
@@ -160,11 +161,28 @@ CODES = {
     "réseau": "réseau injoignable",
     "erreur": "erreur",
 }
-# Séparateur des métadonnées, et ce qui, dedans, est un délai. C'est le segment que l'œil
-# cherche en premier sur une ligne qui attend : il prend la couleur de la pastille de la ligne,
-# pour que le compte et l'ancienneté se lisent d'un même coup d'œil.
 META_SEPARATOR = " · "
-DELAY = re.compile(r"^(?:depuis |il y a |dans |en retard de |réveil )|^à l'instant$")
+# Place de chaque rôle de segment des métadonnées, en points : plancher et plafond, du plus
+# important au moins important. Sans bornes, le segment passe entier : identifiant et délai. Les
+# autres entrent dans cet ordre tant que leur plancher tient (ou leur texte entier, s'il est plus
+# court), puis grandissent dans le même ordre jusqu'à leur plafond : la place que l'un n'utilise
+# pas va aux suivants, et ce qui reste encore va à ceux que leur plafond a coupés. L'origine d'une notification sans ticket passe avant l'auteur :
+# sur un document, c'est le message. L'auteur suit, puisqu'il dit à qui est le visage. Le délai est
+# le segment que l'œil cherche en premier sur une ligne qui attend : il prend la couleur de la
+# pastille de la ligne, pour que le compte et l'ancienneté se lisent d'un même coup d'œil.
+SEGMENTS: dict[str, tuple[float, float] | None] = {
+    "key": None,
+    "delay": None,
+    "where": (250.0, LINE_WIDTH),
+    "who": (100.0, 200.0),
+    "mark": (120.0, LINE_WIDTH),
+    "kind": (110.0, 180.0),
+    "text": (80.0, LINE_WIDTH),
+}
+RANKS = {role: rank for rank, role in enumerate(SEGMENTS)}
+# Compléments : ils n'entrent que dans la place que laissent les autres, servis jusqu'à leur
+# plafond. Un extrait réduit à son plancher ne vaut pas l'auteur ou la nature entiers.
+EXTRAS = frozenset({"kind", "text"})
 
 # Respiration entre la vignette et le texte : le titre d'un élément de menu démarre juste après
 # la colonne d'image, sans marge propre, et les avatars y touchaient presque les lettres.
@@ -605,29 +623,31 @@ def _chip_run(chips, tint: str | None = None):
             # L'état du ticket garde la couleur que Linear lui donne : elle ne dépend ni de la
             # ligne ni de l'app.
             _, kind, colour = name.split(":", 2)
-            run.appendAttributedString_(_attachment(_state_glyph(kind, colour), -1.0))
+            image, colour, strong = _state_glyph(kind, colour), grey, False
+        else:
+            image = _symbol(name, GLYPH_CHIP)
+            if image is None:
+                continue
+            strong = bool(label and accent is not None)
+            colour = accent if strong else grey
+            image = image.imageWithSymbolConfiguration_(
+                NSImageSymbolConfiguration.configurationWithPaletteColors_([colour])
+            )
+        # L'écart précède chaque pastille sauf la première : après la dernière, AppKit ne le
+        # dessine pas, mais il compterait dans la place prise, au détriment des métadonnées.
+        if run.length():
+            run.appendAttributedString_(_run("   ", META_FONT))
+        run.appendAttributedString_(_attachment(image, -1.0))
+        if label:
             run.appendAttributedString_(
-                _run((f" {label}" if label else "") + "   ", META_FONT, color=grey)
+                _run(f" {label}", META_FONT, color=colour, weight=NSFontWeightMedium if strong else None)
             )
-            continue
-        image = _symbol(name, GLYPH_CHIP)
-        if image is None:
-            continue
-        strong = bool(label and accent is not None)
-        colour = accent if strong else grey
-        tinted = image.imageWithSymbolConfiguration_(
-            NSImageSymbolConfiguration.configurationWithPaletteColors_([colour])
-        )
-        run.appendAttributedString_(_attachment(tinted, -1.0))
-        run.appendAttributedString_(
-            _run(
-                (f" {label}" if label else "") + "   ",
-                META_FONT,
-                color=colour,
-                weight=NSFontWeightMedium if strong else None,
-            )
-        )
     return run
+
+
+@lru_cache(maxsize=1024)
+def _chips_width(chips, tint: str | None = None) -> float:
+    return _chip_run(chips, tint).size().width
 
 
 def _run(text: str, size: float, color=None, weight=None, paragraph=None):
@@ -644,28 +664,90 @@ def _run(text: str, size: float, color=None, weight=None, paragraph=None):
     return NSAttributedString.alloc().initWithString_attributes_(text, attributes)
 
 
-def _meta_run(detail: str, tint: str | None, lead: str, trailing: str, paragraph):
-    """Métadonnées, avec le délai teinté de la couleur de la pastille quand il y en a une.
+# Le menu se reconstruit à chaque ouverture avec presque les mêmes textes : sans mémoire, la
+# coupe en points coûtait 70 ms de plus par ouverture sur une soixantaine de lignes.
+@lru_cache(maxsize=8192)
+def _width(text: str, size: float, weight=None) -> float:
+    return _run(text, size, weight=weight).size().width
 
-    Le reste de la ligne, séparateurs compris, garde le gris des métadonnées : c'est le
-    contraste avec ce gris qui fait ressortir l'ancienneté, pas la couleur en elle-même.
+
+def _clip(text: str, width: float, size: float, weight=None) -> str:
+    """Texte coupé à une largeur en points, mesuré dans sa police."""
+    if _width(text, size, weight) <= width + 0.5:
+        return text
+    low, high = 0, len(text)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if _width(text[:middle].rstrip() + "…", size, weight) <= width:
+            low = middle
+        else:
+            high = middle - 1
+    return text[:low].rstrip() + "…"
+
+
+def _shares(needs: list[float], roles: list[str], room: float, gap: float) -> list[float | None]:
+    """Largeur de chaque segment selon `SEGMENTS` et `EXTRAS`, None pour un segment qui n'a pas la place.
+
+    Les segments entrent par ordre d'importance tant que leur plancher tient, ou leur texte entier
+    s'il est plus court, puis grandissent dans le même ordre jusqu'à leur plafond. Les compléments
+    n'entrent qu'ensuite, dans la place qui reste : ils ne rognent jamais un segment plus important.
+    Ce qui reste encore va, dans le même ordre, à ceux que leur plafond a coupés.
+    """
+    bounds = [SEGMENTS[role] for role in roles]
+    lows = [need if bound is None else min(need, bound[0]) for need, bound in zip(needs, bounds)]
+    caps = [need if bound is None else min(need, bound[1]) for need, bound in zip(needs, bounds)]
+    order = sorted(range(len(needs)), key=lambda i: RANKS[roles[i]])
+    widths: dict[int, float] = {}
+    for index in order:
+        fits = sum(widths.values()) + lows[index] + gap * len(widths) <= room
+        if roles[index] not in EXTRAS and (bounds[index] is None or fits):
+            widths[index] = lows[index]
+    left = room - gap * (len(widths) - 1) - sum(widths.values())
+
+    def grow(limits: list[float]) -> None:
+        nonlocal left
+        for index in sorted(widths, key=lambda i: RANKS[roles[i]]):
+            give = min(limits[index] - widths[index], max(0.0, left))
+            widths[index] += give
+            left -= give
+
+    grow(caps)
+    for index in order:
+        if roles[index] in EXTRAS and lows[index] + gap <= left:
+            widths[index] = lows[index]
+            left -= lows[index] + gap
+            grow(caps)
+    grow(needs)
+    return [widths.get(index) for index in range(len(needs))]
+
+
+def _meta_run(detail, tint: str | None, lead: str, trailing: str, paragraph, room: float):
+    """Métadonnées ajustées à la place que leur laissent l'étiquette et les pastilles.
+
+    Le délai prend la couleur de la pastille quand il y en a une. Le reste de la ligne,
+    séparateurs compris, garde le gris des métadonnées : c'est le contraste avec ce gris qui fait
+    ressortir l'ancienneté, pas la couleur en elle-même.
     """
     grey = NSColor.secondaryLabelColor()
     accent = getattr(NSColor, tint)() if tint else None
+    styled = [
+        (text, accent, NSFontWeightMedium) if accent is not None and role == "delay" else (text, grey, None)
+        for role, text in detail
+    ]
+    widths = _shares(
+        [_width(text, META_FONT, weight) for text, _, weight in styled],
+        [role for role, _ in detail],
+        room - _width(lead, META_FONT) - _width(trailing, META_FONT),
+        _width(META_SEPARATOR, META_FONT),
+    )
     run = NSMutableAttributedString.alloc().init()
-    for index, part in enumerate(truncate(detail, DETAIL_WIDTH).split(META_SEPARATOR)):
+    run.appendAttributedString_(_run(lead, META_FONT, color=grey, paragraph=paragraph))
+    shown = [(piece, width) for piece, width in zip(styled, widths) if width is not None]
+    for index, ((text, colour, weight), width) in enumerate(shown):
+        if index:
+            run.appendAttributedString_(_run(META_SEPARATOR, META_FONT, color=grey, paragraph=paragraph))
         run.appendAttributedString_(
-            _run(lead if index == 0 else META_SEPARATOR, META_FONT, color=grey, paragraph=paragraph)
-        )
-        marked = accent is not None and DELAY.search(part) is not None
-        run.appendAttributedString_(
-            _run(
-                part,
-                META_FONT,
-                color=accent if marked else grey,
-                weight=NSFontWeightMedium if marked else None,
-                paragraph=paragraph,
-            )
+            _run(_clip(text, width, META_FONT, weight), META_FONT, color=colour, weight=weight, paragraph=paragraph)
         )
     if trailing:
         run.appendAttributedString_(_run(trailing, META_FONT, color=grey, paragraph=paragraph))
@@ -674,7 +756,7 @@ def _meta_run(detail: str, tint: str | None, lead: str, trailing: str, paragraph
 
 def _rich(
     title: str,
-    detail: str,
+    detail,
     is_new: bool = False,
     chips=(),
     route: str = "",
@@ -685,33 +767,39 @@ def _rich(
 
     Trois niveaux de lecture, toujours dans le même ordre et les mêmes tailles, pour que l'œil
     trouve la même information à la même place sur toutes les lignes de toutes les sections.
+    `detail` est un texte, ou des segments (rôle, texte) qui se partagent la largeur.
     """
+    if isinstance(detail, str):
+        detail = segments(("text", detail))
     paragraph = NSMutableParagraphStyle.alloc().init()
     paragraph.setLineSpacing_(1.0)
+    weight = NSFontWeightMedium if is_new else NSFontWeightRegular
     text = NSMutableAttributedString.alloc().init()
     text.appendAttributedString_(
         _run(
-            ("● " if is_new else "") + truncate(title, TITLE_WIDTH),
+            _clip(("● " if is_new else "") + title, LINE_WIDTH, TITLE_FONT, weight),
             TITLE_FONT,
-            weight=NSFontWeightMedium if is_new else NSFontWeightRegular,
+            weight=weight,
             paragraph=paragraph,
         )
     )
+    badges = _chip_run(chips, tint) if chips else None
+    room = LINE_WIDTH - (_chips_width(chips, tint) if chips else 0.0)
     if detail:
         if tag:
+            label = _filled_label(tag, TAG_HEIGHT, TAG_RADIUS, TAG_PADDING)
             text.appendAttributedString_(_run("\n", META_FONT, paragraph=paragraph))
-            text.appendAttributedString_(
-                _attachment(_filled_label(tag, TAG_HEIGHT, TAG_RADIUS, TAG_PADDING), -2.0)
-            )
+            text.appendAttributedString_(_attachment(label, -2.0))
+            room -= label.size().width
         text.appendAttributedString_(
-            _meta_run(detail, tint, "  " if tag else "\n", "   " if chips else "", paragraph)
+            _meta_run(detail, tint, "  " if tag else "\n", "   " if chips else "", paragraph, room)
         )
-    if chips:
-        text.appendAttributedString_(_chip_run(chips, tint))
+    if badges:
+        text.appendAttributedString_(badges)
     if route:
         text.appendAttributedString_(
             _run(
-                "\n" + truncate(route, ROUTE_WIDTH),
+                "\n" + _clip(route, LINE_WIDTH, ROUTE_FONT),
                 ROUTE_FONT,
                 color=NSColor.tertiaryLabelColor(),
                 paragraph=paragraph,
@@ -1636,7 +1724,11 @@ class LinearTodoApp(NSObject):
             kind = trouble["kind"]
             code = f"HTTP {trouble['status']}" if trouble.get("status") else CODES.get(kind, kind)
             row = self.row_item(
-                _rich(f"{label} : {code}", join(effect, since(trouble["since"])), tint=LEVELS[level][1]),
+                _rich(
+                    f"{label} : {code}",
+                    segments(("text", effect), ("delay", since(trouble["since"]))),
+                    tint=LEVELS[level][1],
+                ),
                 "openStatus:",
                 source,
                 badge,

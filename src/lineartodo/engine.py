@@ -16,7 +16,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from .config import Config
-from .formatting import excerpt, join, since, until
+from .formatting import excerpt, join, segments, since, until
 from .models import GROUPS, ORDER, Issue, Item, Kind, Note, Work, event_label
 
 MAX_CHIPS = 5
@@ -82,7 +82,7 @@ def _route(issue: Issue | None) -> str:
 
 
 def _item(
-    kind: Kind, key: str, title: str, at: datetime, url: str, *, issue=None, detail="", events=0, **extra
+    kind: Kind, key: str, title: str, at: datetime, url: str, *, issue=None, detail=(), events=0, **extra
 ) -> Item:
     """Une ligne : titre en haut, métadonnées uniformes en dessous.
 
@@ -114,11 +114,12 @@ def _subject(note: Note) -> str:
     return note.title or note.entity or event_label(note.type)
 
 
-def _where(note: Note) -> str:
-    """D'où vient l'événement : le ticket, ou l'entité visée à défaut."""
+def _where(note: Note) -> tuple[str, str]:
+    """D'où vient l'événement : le ticket, ou l'entité visée à défaut. Sur un document, Linear
+    n'en donne que la phrase de la notification, message compris."""
     if note.issue:
-        return note.issue.identifier
-    return note.entity or note.subtitle
+        return ("key", note.issue.identifier)
+    return ("where", note.entity or note.subtitle)
 
 
 def _people(batch: list[Note]) -> dict[str, str]:
@@ -181,13 +182,13 @@ def inbox_items(notes: list[Note]) -> list[Item]:
                 latest.updated_at,
                 oldest.url or latest.url,
                 issue=latest.issue,
-                detail=join(
+                detail=segments(
                     _where(latest),
-                    f"notifié par @{latest.actor}" if latest.actor else "",
-                    since(latest.updated_at),
-                    _natures(batch),
-                    _excerpt_of(batch),
-                    rest,
+                    ("who", f"notifié par @{latest.actor}" if latest.actor else ""),
+                    ("delay", since(latest.updated_at)),
+                    ("kind", _natures(batch)),
+                    ("text", _excerpt_of(batch)),
+                    ("delay", rest),
                 ),
                 events=len(batch),
                 avatar=latest.actor_face,
@@ -230,12 +231,12 @@ def filed_items(notes: list[Note], cfg: Config) -> list[Item]:
                 when(latest),
                 latest.url,
                 issue=latest.issue,
-                detail=join(
+                detail=segments(
                     _where(latest),
-                    f"notifié par @{latest.actor}" if latest.actor else "",
-                    since(when(latest)),
-                    natures,
-                    TRASHED if gone else "",
+                    ("who", f"notifié par @{latest.actor}" if latest.actor else ""),
+                    ("delay", since(when(latest))),
+                    ("kind", natures),
+                    ("mark", TRASHED if gone else ""),
                 ),
                 events=len(batch),
                 avatar=latest.actor_face,
@@ -258,7 +259,7 @@ def _issue_item(kind: Kind, issue: Issue, at: datetime, hint: str, extra: str = 
         at,
         issue.url,
         issue=issue,
-        detail=join(issue.identifier, who, since(at), extra),
+        detail=segments(("key", issue.identifier), ("who", who), ("delay", since(at)), ("mark", extra)),
         avatar=issue.creator_face or issue.assignee_face,
         hint=hint,
     )
@@ -327,7 +328,7 @@ def closed_items(work: Work, cfg: Config, notes: list[Note] | None = None) -> li
                 when,
                 issue.url,
                 issue=issue,
-                detail=join(issue.identifier, by, since(when)),
+                detail=segments(("key", issue.identifier), ("who", by), ("delay", since(when))),
                 avatar=face or issue.closed_by_face or issue.creator_face or issue.assignee_face,
                 hint=f"{by} le {when:%d/%m à %H:%M}",
             )
