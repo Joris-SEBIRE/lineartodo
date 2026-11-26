@@ -89,12 +89,23 @@ fragment Task on Issue {
 }
 """
 
+# Réglages d'affichage de l'écran Inbox de Linear : ce qu'il montre (lues, en sommeil) et dans
+# quel ordre. Ils voyagent avec la lecture de la boîte, pour ne coûter aucune requête de plus.
+VIEW = """
+  userViewPreferences(viewType: inbox) {
+    preferences { showReadItems showSnoozedItems showUnreadItemsFirst inboxViewOrdering inboxViewGrouping }
+  }
+"""
+
 INBOX_QUERY = (
     """
 query Inbox(
   $first: Int, $last: Int, $after: String, $before: String, $archived: Boolean, $filter: NotificationFilter
 ) {
   viewer { ...Who email }
+  userSettings { priorityInboxEnabled }"""
+    + VIEW
+    + """
   notifications(
     first: $first, last: $last, after: $after, before: $before
     includeArchived: $archived, filter: $filter, orderBy: updatedAt
@@ -104,7 +115,8 @@ query Inbox(
   }
 }
 fragment Note on Notification {
-  id type category createdAt updatedAt readAt archivedAt snoozedUntilAt title subtitle url
+  id type category createdAt updatedAt readAt archivedAt snoozedUntilAt unsnoozedAt groupingKey
+  title subtitle url
   actor { ...Who }
   botActor { name avatarUrl }
   ... on IssueNotification {
@@ -198,15 +210,18 @@ fragment Ending on Issue {
 )
 
 # Même lecture, sans les champs que Linear marque internes (`title`, `subtitle`, `url`,
-# `category`). Ils rendent le menu plus fidèle à l'app, mais l'app doit survivre au jour où
-# ils disparaissent : le titre se reconstruit alors depuis le ticket, la nature depuis le
-# seul `type`, et l'URL depuis le ticket ou le message.
+# `category`, `groupingKey`, `priorityInboxEnabled`). Ils rendent le menu plus fidèle à l'app,
+# mais l'app doit survivre au jour où ils disparaissent : le titre se reconstruit alors depuis le
+# ticket, la nature depuis le seul `type`, l'URL depuis le ticket ou le message, et le sujet
+# d'une ligne depuis le ticket ou le fil visé.
 INBOX_FALLBACK = (
     """
 query InboxLean(
   $first: Int, $last: Int, $after: String, $before: String, $archived: Boolean, $filter: NotificationFilter
 ) {
-  viewer { ...Who email }
+  viewer { ...Who email }"""
+    + VIEW
+    + """
   notifications(
     first: $first, last: $last, after: $after, before: $before
     includeArchived: $archived, filter: $filter, orderBy: updatedAt
@@ -216,7 +231,7 @@ query InboxLean(
   }
 }
 fragment Note on Notification {
-  id type createdAt updatedAt readAt archivedAt snoozedUntilAt
+  id type createdAt updatedAt readAt archivedAt snoozedUntilAt unsnoozedAt
   actor { ...Who }
   botActor { name avatarUrl }
   ... on IssueNotification {

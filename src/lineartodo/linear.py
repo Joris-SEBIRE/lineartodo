@@ -16,6 +16,7 @@ from .config import CONFIG_PATH, Config
 from .models import (
     CLOSED_STATES,
     Comment,
+    InboxView,
     Issue,
     Note,
     OPEN_STATES,
@@ -412,6 +413,21 @@ def _note(node: dict) -> Note:
         reaction=node.get("reactionEmoji") or "",
         entity=entity,
         entity_key=entity_key,
+        unsnoozed_at=parse_ts(node.get("unsnoozedAt")),
+        grouping=node.get("groupingKey") or "",
+    )
+
+
+def _view(data: dict) -> InboxView:
+    """Réglages de l'écran Inbox, lus avec la boîte. Sans réglage enregistré, ceux de Linear."""
+    prefs = (data.get("userViewPreferences") or {}).get("preferences") or {}
+    return InboxView(
+        read=bool(prefs.get("showReadItems")),
+        snoozed=bool(prefs.get("showSnoozedItems")),
+        unread_first=bool(prefs.get("showUnreadItemsFirst")),
+        ordering=prefs.get("inboxViewOrdering") or "",
+        grouping=prefs.get("inboxViewGrouping") or "",
+        priority=bool((data.get("userSettings") or {}).get("priorityInboxEnabled")),
     )
 
 
@@ -612,8 +628,11 @@ class Linear:
         )
         return signature, data.get("notificationsUnreadCount")
 
-    def fetch_inbox(self, wanted: int | None = None) -> tuple[list[Note], Person | None, list[str], int | None]:
-        """Boîte de réception en entier, puis l'historique de ce qui en est sorti.
+    def fetch_inbox(
+        self, wanted: int | None = None
+    ) -> tuple[list[Note], Person | None, list[str], int | None, InboxView]:
+        """Boîte de réception en entier, puis l'historique de ce qui en est sorti, et les réglages
+        d'affichage de l'écran Inbox de Linear, lus au passage.
 
         Linear ne filtre pas sur `readAt`, mais il sait écarter les notifications rangées : la
         boîte se lit donc seule, jusqu'au bout. Lire les plus récentes de toutes jusqu'au compte
@@ -639,6 +658,7 @@ class Linear:
                 self.counts_unread = False
         found: dict[str, Note] = {}
         viewer: Person | None = None
+        view: InboxView | None = None
         truncated: list[str] = []
         since = (datetime.now(timezone.utc) - timedelta(days=max(1, self.cfg.filed_days))).isoformat()
         filed = {"archivedAt": {"gt": since}}
@@ -658,6 +678,7 @@ class Linear:
                     else:
                         raise
                 viewer = viewer or _person(data.get("viewer"))
+                view = view or _view(data)
                 block = data.get("notifications") or {}
                 for note in (_note(node) for node in (block.get("nodes") or []) if node):
                     found.setdefault(note.id, note)
@@ -674,7 +695,7 @@ class Linear:
         unread = sum(1 for note in notes if note.unread and not note.archived)
         if wanted is not None and unread < wanted:
             truncated.append(f"{wanted} non-lues annoncées, {unread} lues dans la boîte")
-        return notes, viewer, truncated, wanted
+        return notes, viewer, truncated, wanted, view or InboxView()
 
     def fetch_work(self, user_id: str | None, rows: int = 100) -> tuple[Work, list[str]]:
         """Mes tickets ouverts, jusqu'au plafond que Linear accepte.

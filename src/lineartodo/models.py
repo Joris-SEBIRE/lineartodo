@@ -58,8 +58,10 @@ GROUPS: dict[Kind, Group] = {
 # On ne descend dans le menu que pour retrouver quelque chose, jamais pour savoir quoi faire.
 ORDER: list[Kind] = list(GROUPS)
 
-# Nature d'un événement, en français, pour la ligne et son infobulle. Ce qui n'y est pas
-# s'affiche sous son nom Linear : moins beau, jamais faux.
+# Nature d'un événement, en français, pour la ligne et son infobulle : tous les types que l'app
+# Linear sait afficher. Un type plus récent que cette table s'affiche sous son nom Linear, moins
+# beau, jamais faux — le cacher, comme Linear cache ce qu'il ne connaît pas, ferait disparaître
+# d'ici ce que son app, toujours à jour, montre déjà.
 EVENTS: dict[str, str] = {
     "issueNewComment": "commentaire",
     "issueCommentMention": "mention dans un message",
@@ -70,9 +72,12 @@ EVENTS: dict[str, str] = {
     "issueStatusChangedAll": "changement de statut",
     "issueReopened": "réouverture",
     "issueDeleted": "ticket supprimé",
+    "issueRestored": "ticket restauré",
     "issueEmojiReaction": "réaction",
     "issueCommentReaction": "réaction",
     "issueAddedToTriage": "arrivée en triage",
+    "triageResponsibilityIssueAddedToTriage": "arrivée en triage",
+    "issueAddedToView": "ajout à une vue",
     "issueThreadResolved": "fil clos",
     "issueDue": "échéance",
     "issueSlaBreached": "SLA dépassé",
@@ -82,24 +87,152 @@ EVENTS: dict[str, str] = {
     "issueUnblocked": "déblocage",
     "issueSubscribed": "abonnement",
     "issueUnsubscribed": "désabonnement",
+    "issueSharedWithYou": "ticket partagé",
+    "issueSlackThreadSynced": "fil Slack synchronisé",
     "issueCreated": "création",
     "issueReminder": "rappel",
     "projectUpdateCreated": "update de projet",
     "projectUpdatePrompt": "update de projet à écrire",
+    "projectUpdateMentionPrompt": "mention dans une update de projet",
+    "projectUpdateNewComment": "commentaire d'update de projet",
+    "projectUpdateCommentMention": "mention dans un message d'update de projet",
+    "projectUpdateCommentReaction": "réaction dans une update de projet",
+    "projectUpdateReaction": "réaction à une update de projet",
     "projectNewComment": "commentaire de projet",
+    "projectCommentMention": "mention dans un message de projet",
+    "projectCommentReaction": "réaction dans un projet",
+    "projectMention": "mention dans un projet",
+    "projectThreadResolved": "fil clos dans un projet",
     "projectDescriptionContentChange": "description de projet modifiée",
     "projectAddedAsLead": "projet confié",
     "projectAddedAsMember": "ajout à un projet",
+    "projectReminder": "rappel de projet",
+    "projectDeleted": "projet supprimé",
+    "projectRestored": "projet restauré",
+    "projectMilestoneNewComment": "commentaire de jalon",
+    "projectMilestoneCommentMention": "mention dans un message de jalon",
+    "projectMilestoneCommentReaction": "réaction dans un jalon",
+    "projectMilestoneMention": "mention dans un jalon",
+    "projectMilestoneThreadResolved": "fil clos dans un jalon",
+    "projectMilestoneDescriptionContentChange": "jalon modifié",
     "documentMention": "mention dans un document",
     "documentNewComment": "commentaire de document",
+    "documentCommentMention": "mention dans un message de document",
+    "documentCommentReaction": "réaction dans un document",
+    "documentThreadResolved": "fil clos dans un document",
     "documentContentChange": "document modifié",
+    "documentContentRevision": "révision de document prête",
+    "documentCreated": "document ajouté",
+    "documentMoved": "document déplacé",
+    "documentDeleted": "document supprimé",
+    "documentRestored": "document restauré",
+    "documentReminder": "rappel de document",
+    "documentAddedAsOwner": "document confié",
+    "documentRemovedAsOwner": "document retiré",
+    "documentSharedWithYou": "document partagé",
+    "documentRoleChanged": "accès au document modifié",
+    "documentSubscribed": "abonnement à un document",
+    "documentUnsubscribed": "désabonnement d'un document",
+    "initiativeNewComment": "commentaire d'initiative",
+    "initiativeCommentMention": "mention dans un message d'initiative",
+    "initiativeCommentReaction": "réaction dans une initiative",
+    "initiativeMention": "mention dans une initiative",
+    "initiativeThreadResolved": "fil clos dans une initiative",
+    "initiativeDescriptionContentChange": "initiative modifiée",
+    "initiativeAddedAsOwner": "initiative confiée",
+    "initiativeReminder": "rappel d'initiative",
+    "initiativeMoved": "initiative déplacée",
+    "initiativeDeleted": "initiative supprimée",
+    "initiativeRestored": "initiative restaurée",
+    "initiativeUpdateCreated": "update d'initiative",
+    "initiativeUpdatePrompt": "update d'initiative à écrire",
+    "initiativeUpdateMention": "mention dans une update d'initiative",
+    "initiativeUpdateNewComment": "commentaire d'update d'initiative",
+    "initiativeUpdateCommentMention": "mention dans un message d'update d'initiative",
+    "initiativeUpdateCommentReaction": "réaction dans une update d'initiative",
+    "initiativeUpdateReaction": "réaction à une update d'initiative",
     "teamUpdateCreated": "update d'équipe",
+    "teamUpdateMention": "mention dans une update d'équipe",
+    "teamUpdateNewComment": "commentaire d'update d'équipe",
+    "teamUpdateCommentMention": "mention dans un message d'update d'équipe",
+    "teamUpdateCommentReaction": "réaction dans une update d'équipe",
+    "teamUpdateReaction": "réaction à une update d'équipe",
+    "feedSummaryGenerated": "résumé Pulse",
     "pullRequestReviewRequested": "review demandée",
+    "pullRequestReviewRerequested": "review redemandée",
+    "pullRequestAssigned": "PR assignée",
     "pullRequestApproved": "PR approuvée",
     "pullRequestChangesRequested": "changements demandés",
     "pullRequestChecksFailed": "CI en échec",
     "pullRequestCommented": "commentaire de PR",
+    "pullRequestMention": "mention dans une PR",
+    "pullRequestCommentMention": "mention dans un message de PR",
+    "pullRequestUnmatchedMentions": "mention non rattachée",
+    "pullRequestRemovedFromMergeQueue": "PR sortie de la file de merge",
+    "codeReviewAccessRequested": "accès aux reviews demandé",
+    "agentConversationMention": "mention dans un chat d'agent",
+    "agentSessionUpdated": "session d'agent mise à jour",
+    "agentAutomationDisabled": "automatisation désactivée",
+    "agentAutomationFailedToRun": "automatisation en échec",
+    "agentAutomationRunResponse": "réponse d'automatisation",
+    "agentAutomationUserMessage": "message d'automatisation",
+    "customerNeedCreated": "demande client",
+    "customerNeedMarkedAsImportant": "demande client importante",
+    "customerNeedResolved": "demande client satisfaite",
+    "customerAddedAsOwner": "client confié",
+    "oauthClientApprovalCreated": "demande d'installation d'app",
+    "oauthClientSecretRotationDue": "secret d'app à renouveler",
+    "system": "message de Linear",
+    "workspaceWelcome": "bienvenue",
+    "workspaceAnnouncement": "annonce",
+    "productAnnouncement": "annonce produit",
+    "usageCreditLowBalance": "crédits IA bas",
+    "usageCreditExhausted": "crédits IA épuisés",
+    "usageSpendLimitReached": "plafond de dépenses atteint",
+    "pageTriggered": "page déclenchée",
 }
+
+# Familles que Linear traite à part pour choisir la notification qui représente un sujet : une
+# mention récente passe devant, une réaction passe derrière.
+MENTIONS = frozenset(
+    {
+        "agentConversationMention",
+        "issueMention",
+        "issueCommentMention",
+        "initiativeMention",
+        "initiativeCommentMention",
+        "initiativeUpdateMention",
+        "initiativeUpdateCommentMention",
+        "projectMention",
+        "projectMilestoneMention",
+        "projectCommentMention",
+        "projectMilestoneCommentMention",
+        "documentMention",
+        "documentCommentMention",
+        "projectUpdateMentionPrompt",
+        "projectUpdateCommentMention",
+        "teamUpdateCommentMention",
+        "teamUpdateMention",
+        "pullRequestMention",
+        "pullRequestCommentMention",
+    }
+)
+REACTIONS = frozenset(
+    {
+        "issueEmojiReaction",
+        "issueCommentReaction",
+        "projectCommentReaction",
+        "projectMilestoneCommentReaction",
+        "documentCommentReaction",
+        "projectUpdateCommentReaction",
+        "projectUpdateReaction",
+        "initiativeUpdateCommentReaction",
+        "initiativeUpdateReaction",
+        "initiativeCommentReaction",
+        "teamUpdateCommentReaction",
+        "teamUpdateReaction",
+    }
+)
 
 
 def event_label(kind: str) -> str:
@@ -338,20 +471,34 @@ class Note:
     # Entité visée quand ce n'est pas un ticket : projet, document, initiative.
     entity: str = ""
     entity_key: str = ""
+    # Réveil d'une mise en sommeil : c'est à cette date que la notification revient dans la boîte.
+    unsnoozed_at: datetime | None = None
+    # Clé de regroupement de Linear (« issue#<id> », « document-thread#<fil> »), vide en repli.
+    grouping: str = ""
 
     @property
     def unread(self) -> bool:
         return self.read_at is None
 
     @property
+    def moved_at(self) -> datetime:
+        """Arrivée dans la boîte, selon Linear : sa création, ou son réveil s'il a dormi.
+
+        Lire une notification change sa date de mise à jour, pas celle-ci : c'est elle qui date
+        et classe les lignes, comme dans l'app Linear.
+        """
+        return self.unsnoozed_at or self.created_at
+
+    @property
     def stale(self) -> bool:
-        """Le sujet de la notification est parti à la corbeille.
+        """Le ticket de la notification est parti à la corbeille.
 
         Linear laisse alors la notification non lue dans son API, tout en la retirant de sa
         boîte de réception : la compter afficherait un « à faire » que rien ne peut éteindre,
-        et son lien ouvre un ticket supprimé.
+        et son lien ouvre un ticket supprimé. Seule l'annonce de la suppression reste dans sa
+        boîte, puisque c'est elle qui la raconte.
         """
-        return bool(self.issue and self.issue.trashed)
+        return bool(self.issue and self.issue.trashed) and self.type != "issueDeleted"
 
     @property
     def archived(self) -> bool:
@@ -364,13 +511,52 @@ class Note:
 
     @property
     def asleep(self) -> bool:
-        """En sommeil : Linear la retire de la boîte jusqu'à son réveil."""
-        return self.snoozed_until is not None and self.snoozed_until > datetime.now(timezone.utc)
+        """En sommeil : Linear la retire de la boîte tant qu'elle porte une date de réveil, qu'il
+        efface lui-même au réveil."""
+        return self.snoozed_until is not None
 
     @property
     def key(self) -> str:
-        """Sujet auquel rattacher la ligne : un ticket, sinon l'entité visée, ou le fil d'un document."""
-        return self.issue.id if self.issue else (self.entity_key or self.id)
+        """Sujet de la ligne : la clé de regroupement de Linear, sinon le ticket, l'entité visée
+        ou le fil d'un document quand la lecture de repli ne la donne pas.
+
+        Un ticket se réduit à son identifiant : c'est la clé de ses lignes de tickets, et ce qui
+        fait d'une notification et d'un ticket assigné un seul sujet.
+        """
+        if self.issue and self.grouping in ("", f"issue#{self.issue.id}"):
+            return self.issue.id
+        return self.grouping or self.entity_key or self.id
+
+
+@dataclass(frozen=True)
+class InboxView:
+    """Réglages d'affichage de l'écran Inbox de Linear, que l'app suit pour montrer la même boîte.
+
+    Un réglage jamais touché vaut null dans l'API, et l'app Linear le lit alors comme faux : les
+    valeurs par défaut sont les siennes, lues et en sommeil cachées, ordre d'arrivée.
+    """
+
+    read: bool = False
+    snoozed: bool = False
+    unread_first: bool = False
+    # « priority », « reverseMovedToInboxAt », ou vide pour l'arrivée dans la boîte.
+    ordering: str = ""
+    # « focus » range la boîte en rubriques, que l'app ne reproduit pas.
+    grouping: str = ""
+    # Onglets Priority et Other : leur filtre n'est pas lisible par l'API.
+    priority: bool = False
+
+    @property
+    def notices(self) -> tuple[str, ...]:
+        """Ce que l'écran de Linear montre autrement que l'app, faute de pouvoir le reproduire."""
+        return tuple(
+            text
+            for shown, text in (
+                (self.priority, "Linear partage cette boîte en Priority et Other : les deux sont ici"),
+                (self.grouping == "focus", "Linear range cette boîte en rubriques : elle est ici d'un seul tenant"),
+            )
+            if shown
+        )
 
 
 @dataclass(frozen=True)
@@ -454,6 +640,7 @@ class Snapshot:
     # Non-lues que Linear compte encore mais dont le ticket est à la corbeille : elles
     # expliquent l'écart entre son compteur et le nôtre.
     stale: int = 0
+    view: InboxView = field(default_factory=InboxView)
 
     @property
     def impersonating(self) -> bool:

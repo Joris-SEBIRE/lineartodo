@@ -69,7 +69,7 @@ from .config import CONFIG_PATH, Config
 from .engine import build_items, count_stale, now, summarize, summarize_warm
 from .formatting import ago, countdown, segments, since, spell, truncate
 from .linear import KEYCHAIN_SERVICE, STATUS_PAGE, Linear, LinearError, store_key
-from .models import GROUPS, ORDER, Item, Kind, Person, Snapshot, Work
+from .models import GROUPS, ORDER, InboxView, Item, Kind, Person, Snapshot, Work
 from .state import State, acquire_single_instance, log_error, write_status
 
 BUNDLE_ID = "fr.jsebire.lineartodo"
@@ -857,6 +857,7 @@ class LinearTodoApp(NSObject):
         self.signature = ""
         self.last_full = None
         self.notes: list = []
+        self.inbox_view = InboxView()
         self.unread_total = None
         self.viewer: Person | None = None
         # Personne observée en mode « voir en tant que », résolue en identifiant Linear.
@@ -1255,8 +1256,8 @@ class LinearTodoApp(NSObject):
                 self.notes, self.signature = [], ""
                 self.viewer = self.viewer or self.client.fetch_viewer()
             else:
-                notes, viewer, notes_truncated, unread = self.client.fetch_inbox(self.unread_total)
-                self.notes, self.unread_total = notes, unread
+                notes, viewer, notes_truncated, unread, view = self.client.fetch_inbox(self.unread_total)
+                self.notes, self.unread_total, self.inbox_view = notes, unread, view
                 self.signature = self._signature(notes)
                 self.viewer = viewer or self.viewer
                 truncated += notes_truncated
@@ -1271,6 +1272,7 @@ class LinearTodoApp(NSObject):
                     identity.display_name if identity else "",
                     self.cfg,
                     impersonating=impersonating,
+                    view=self.inbox_view,
                 ),
                 viewer=self.viewer.display_name if self.viewer else "",
                 identity=identity.display_name if identity else "",
@@ -1282,6 +1284,7 @@ class LinearTodoApp(NSObject):
                 people=people,
                 unread_total=self.unread_total,
                 stale=count_stale(self.notes),
+                view=self.inbox_view,
             )
         except LinearError as exc:
             snapshot = self._failed(str(exc), exc)
@@ -1316,6 +1319,7 @@ class LinearTodoApp(NSObject):
             people=self.people,
             unread_total=self.unread_total,
             stale=count_stale(self.notes),
+            view=self.snapshot.view,
         )
 
     @objc.python_method
@@ -1795,6 +1799,10 @@ class LinearTodoApp(NSObject):
         header.setImage_(_chrome_symbol(group.symbol, IDENTITY_TINT))
         header.setEnabled_(False)
         menu.addItem_(header)
+        # Ce que l'écran de Linear montre autrement, dit en tête de la boîte : sans cela, les deux
+        # listes différeraient sans explication.
+        for notice in self.snapshot.view.notices if kind == Kind.INBOX else ():
+            self.add_info(menu, notice, "info.circle")
         for item in shown:
             self.add_row(menu, item)
         if hidden:

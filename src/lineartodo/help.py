@@ -91,7 +91,10 @@ ni plus ni moins : un ticket d'une équipe privée que tu ne vois pas n'existe p
 
 - **Boîte de réception** : `notifications`, la même liste que l'inbox de Linear. Chaque \
 notification porte son `type`, sa `category`, son `readAt`, son `archivedAt`, son \
-`snoozedUntilAt`, la personne qui l'a causée, et le ticket, le message ou le projet visé. \
+`snoozedUntilAt` et son `unsnoozedAt`, sa clé de regroupement (`groupingKey`), la personne qui \
+l'a causée, et le ticket, le message ou le projet visé. La même requête lit les réglages \
+d'affichage de l'écran Inbox (`userViewPreferences`, `priorityInboxEnabled`), sans coûter de \
+requête de plus. \
 Traiter une notification dans Linear l'archive. L'app lit donc la boîte seule, sans les \
 archivées, jusqu'au bout : une notification lue mais gardée dans la boîte y reste visible même \
 quand des dizaines d'autres l'ont dépassée. Puis, avec `includeArchived`, les notifications \
@@ -112,8 +115,8 @@ Linear attribue au compte. Cache disque de quatorze jours
 ## Rythme
 
 Linear accorde 2 500 requêtes et 3 000 000 points de complexité par heure et par clé, et l'annonce \
-dans ses en-têtes de réponse. Mesuré sur cette installation : 76 points pour la sonde, ~1 480 pour \
-la lecture complète de la boîte, ~41 pour mes tickets, ~53 pour les clos, ~575 pour l'annuaire. \
+dans ses en-têtes de réponse. Mesuré sur cette installation : 76 points pour la sonde, ~1 500 par page \
+de la boîte, ~41 pour mes tickets, ~53 pour les clos, ~575 pour l'annuaire. \
 Au rythme par défaut, le pire des cas tient autour de 400 requêtes et 280 000 points par heure.
 
 - toutes les {refresh} s (`refresh_seconds`), une sonde lit le compte de non-lues et \
@@ -152,8 +155,8 @@ le reste du cycle : la boîte reste affichée, et la dernière lecture connue es
 Quatre, et rien d'autre. L'app montre l'état de Linear, elle n'en déduit pas une seconde liste \
 de travail à côté.
 
-- **Ma boîte de réception** : tout ce qui s'y trouve encore, lu ou non, du plus récent au plus \
-ancien. Une ligne par sujet, comme dans Linear
+- **Ma boîte de réception** : ce que montre l'écran Inbox de Linear, dans son ordre — ce qui \
+n'est pas rangé, lu ou non selon son réglage. Une ligne par sujet, comme dans Linear
 - **Tickets qui me sont assignés** : ce qui n'est pas clos, du plus récemment bougé au plus \
 dormant. Le visage est celui du créateur — l'assigné, c'est moi, il n'apprend rien
 - **Notifications archivées** : celles qui ont été rangées dans Linear, ou dont le ticket est \
@@ -163,8 +166,8 @@ reparaît pas : c'est la règle d'une ligne par sujet
 quelle main
 
 **Un sujet, une ligne, une unité.** Linear regroupe dans sa boîte tous les événements d'un même \
-ticket, et ceux d'un document fil de commentaires par fil : l'app fait pareil, sinon les deux \
-comptes ne se ressemblent plus. Une ligne vaut donc \
+ticket, et ceux d'un document fil de commentaires par fil : l'app reprend sa clé de regroupement, \
+sinon les deux comptes ne se ressemblent plus. Une ligne vaut donc \
 un, et sa pastille porte ce un : les lignes d'une section s'additionnent au nombre de son titre, \
 et les sections au badge de la barre. Deux dans la pastille violette, ce sont deux lignes \
 marquées d'un 1 violet — la somme se vérifie à l'œil, sans rien croire sur parole.
@@ -190,9 +193,25 @@ ne le fait jamais à ta place, elle le lit au cycle suivant
 deux comptes et reste dans l'historique, y compris si elle n'a jamais été ouverte
 - un ticket parti à la corbeille emporte ses notifications hors des comptes, même celles que \
 Linear laisse non lues : son compteur les additionne encore, sa boîte ne les montre plus, et \
-leur lien n'ouvre plus rien. Elles finissent dans l'historique, marquées « ticket supprimé »
-- un sujet dont tout est en sommeil reste affiché dans la boîte, avec l'heure de son réveil, \
-sans compter dans aucune pastille
+leur lien n'ouvre plus rien. Elles finissent dans l'historique, marquées « ticket supprimé ». \
+Seule l'annonce de la suppression reste dans la boîte, comme chez Linear
+- une notification en sommeil (snooze) quitte la boîte jusqu'à son réveil, comme dans Linear, et \
+y revient datée de son réveil ; la ligne prend cette date si elle la représente. Linear n'endort \
+que les notifications déjà là : une nouvelle, arrivée pendant le sommeil, fait reparaître le sujet \
+à sa propre date. Si Linear est réglé pour montrer le sommeil (« Show \
+snoozed »), le sujet reste affiché avec l'heure de son réveil, sans compter dans aucune pastille
+- les réglages d'affichage de l'Inbox de Linear font foi : « Show read » décoché, les \
+notifications lues n'y paraissent plus ; « Show unread first », l'ordre inversé ou le tri par \
+priorité changent l'ordre. Les onglets Priority et Other, dont l'API ne dit pas le filtre, et le \
+rangement en rubriques ne se reproduisent pas : la boîte reste d'un seul tenant, et une ligne en \
+tête de section le dit
+- l'ordre de la boîte est celui de Linear : l'arrivée dans la boîte de la notification qui \
+représente le sujet — sa création, ou son réveil —, la plus récente en tête. Elle se choisit \
+d'abord parmi les non-lues : lire peut changer la date et le rang d'une ligne, vers le haut comme \
+vers le bas
+- dans la boîte, la notification qui représente un sujet est celle que Linear met en avant : la plus récente des \
+non-lues, ou de toutes quand il n'en reste pas ; une mention de moins de trois jours passe devant, \
+une réaction cède la place au premier autre événement. Elle donne le titre, la date et le lien
 - ouvrir une ligne ne marque rien comme lu ici : c'est Linear qui le fait quand la page s'ouvre \
 chez lui, et la ligne passe alors du rouge au bleu au cycle suivant. L'app n'écrit jamais
 - dans un titre de section, un compte suivi d'un `+` est un plancher : la liste est écrêtée. La \
@@ -207,9 +226,9 @@ qu'on lit d'abord
 pas écrêtée, chacune de ses lignes comptant dans la pastille, et un compte que plus aucune ligne \
 ne porte ne pourrait plus s'éteindre. Les sections informatives, elles, sont bornées ; si l'une \
 de leurs lignes compte encore, elle est rattrapée en fin de section plutôt qu'escamotée
-- le compteur de Linear additionne des notifications, la pastille compte des sujets : trois \
-commentaires sur un même ticket font 3 chez lui et 1 ici, exactement comme sa boîte n'affiche \
-qu'une ligne
+- la pastille compte des sujets, comme celle de Linear ; c'est le compteur de son API qui \
+additionne des notifications : trois commentaires sur un même ticket y font 3, et 1 ici comme \
+dans sa barre
 - une note douce de vibraphone sonne à chaque notification non lue jamais entendue, reconnue à \
 son identifiant et à sa date : un sujet nouveau, ou une nouvelle notification sur un sujet déjà \
 compté, rouge ou bleu. Lire un sujet, qui passe du rouge au bleu, ne crée aucune notification \

@@ -12,7 +12,7 @@ import sys
 from .config import CONFIG_PATH, Config
 from .engine import build_items, count_stale, summarize, summarize_warm
 from .linear import Linear, LinearError
-from .models import GROUPS, ORDER, Work
+from .models import GROUPS, ORDER, InboxView, Kind, Work
 
 
 def dump(argv: list[str]) -> int:
@@ -34,10 +34,10 @@ def dump(argv: list[str]) -> int:
                 print(f"Personne introuvable dans le workspace : {cfg.view_as}", file=sys.stderr)
                 return 1
         identity = target or viewer
-        notes, unread = [], None
+        notes, unread, view = [], None, InboxView()
         if target is None:
             _, unread = client.probe()
-            notes, _, notes_truncated, unread = client.fetch_inbox(unread)
+            notes, _, notes_truncated, unread, view = client.fetch_inbox(unread)
             truncated += notes_truncated
         work = Work()
         if cfg.show_mine:
@@ -50,7 +50,7 @@ def dump(argv: list[str]) -> int:
         print(f"Erreur : {exc}", file=sys.stderr)
         return 1
     me = identity.display_name if identity else ""
-    items = build_items(notes, work, me, cfg, impersonating=target is not None)
+    items = build_items(notes, work, me, cfg, impersonating=target is not None, view=view)
     badge, _ = summarize(items)
     seen_as = f" (clé de @{viewer.display_name})" if viewer and target else ""
     quota = f"quota {client.requests_left} requêtes" if client.requests_left is not None else "quota inconnu"
@@ -72,6 +72,8 @@ def dump(argv: list[str]) -> int:
         marker = "!" if GROUPS[kind].is_action else " "
         total = sum(item.weight for item in group) if GROUPS[kind].is_action else len(group)
         print(f"\n{marker} {GROUPS[kind].label.upper()} ({total})")
+        for notice in view.notices if kind == Kind.INBOX else ():
+            print(f"    ⓘ {notice}")
         for item in group:
             pill = f"[{item.weight}] " if item.weight else "[ ] "
             chips = "  ".join(f"{name}{' ' + label if label else ''}" for name, label, *_ in item.chips)

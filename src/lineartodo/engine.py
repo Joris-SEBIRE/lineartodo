@@ -17,9 +17,11 @@ from datetime import datetime, timedelta, timezone
 
 from .config import Config
 from .formatting import excerpt, join, segments, since, until
-from .models import GROUPS, ORDER, Issue, Item, Kind, Note, Work, event_label
+from .models import GROUPS, MENTIONS, ORDER, REACTIONS, InboxView, Issue, Item, Kind, Note, Work, event_label
 
 MAX_CHIPS = 5
+# Une mention plus jeune que ça représente son sujet, même devant des événements plus récents.
+MENTION_WINDOW = timedelta(hours=72)
 TRASHED = "ticket supprimé"
 # Préfixe des pastilles d'état dessinées, et gris que Linear donne à ce qui est clos.
 STATE_MARK = "state:"
@@ -82,7 +84,7 @@ def _route(issue: Issue | None) -> str:
 
 
 def _item(
-    kind: Kind, key: str, title: str, at: datetime, url: str, *, issue=None, detail=(), events=0, **extra
+    kind: Kind, key: str, title: str, at: datetime, url: str, *, issue=None, detail=(), events=0, stamp=None, **extra
 ) -> Item:
     """Une ligne : titre en haut, métadonnées uniformes en dessous.
 
@@ -97,7 +99,7 @@ def _item(
         detail=detail,
         url=url,
         at=at,
-        fingerprint=f"{key}:{at.isoformat()}:{events}",
+        fingerprint=f"{key}:{(stamp or at).isoformat()}:{events}",
         team=issue.team if issue else "",
         ident=issue.identifier if issue else "",
         weight=1 if counted else 0,
@@ -125,16 +127,17 @@ def _where(note: Note) -> tuple[str, str]:
 def _people(batch: list[Note]) -> dict[str, str]:
     """Un visage par personne, la première à s'être manifestée en tête."""
     faces: dict[str, str] = {}
-    for note in sorted(batch, key=lambda entry: entry.updated_at):
+    for note in sorted(batch, key=lambda entry: entry.created_at):
         if note.actor_face:
             faces.setdefault(note.actor, note.actor_face)
     return faces
 
 
 def _natures(batch: list[Note]) -> str:
-    """Ce qui est arrivé sur ce sujet, du plus récent au plus ancien, sans redite."""
+    """Ce qui est arrivé sur ce sujet, du plus récent au plus ancien, sans redite. L'ordre suit la
+    création : lire une notification change sa date de mise à jour, pas son rang."""
     seen: list[str] = []
-    for note in sorted(batch, key=lambda entry: entry.updated_at, reverse=True):
+    for note in sorted(batch, key=lambda entry: entry.created_at, reverse=True):
         label = event_label(note.type)
         if label not in seen:
             seen.append(label)
@@ -149,28 +152,75 @@ def _group(notes: list[Note]) -> dict[str, list[Note]]:
     return groups
 
 
-def _excerpt_of(batch: list[Note]) -> str:
-    """Le dernier message écrit sur ce sujet, s'il y en a un."""
-    for note in sorted(batch, key=lambda entry: entry.updated_at, reverse=True):
+def _excerpt_of(main: Note, batch: list[Note]) -> str:
+    """Le message de la notification principale, sinon le dernier écrit sur ce sujet."""
+    for note in [main, *sorted(batch, key=lambda entry: entry.created_at, reverse=True)]:
         if note.comment and note.comment.body:
             return excerpt(note.comment.body)
     return ""
 
 
-def inbox_items(notes: list[Note]) -> list[Item]:
-    """Ce que la boîte contient encore : une ligne par sujet, la plus récente en tête.
+def _main(batch: list[Note]) -> Note:
+    """La notification qui représente le sujet, choisie comme le fait Linear.
 
-    Rouge tant qu'un événement du sujet n'a pas été lu, violet quand tout l'a été sans être
-    rangé. Un sujet dont tout est en sommeil attend son réveil sans compter dans aucun badge.
+    La plus récente des non-lues, ou de toutes quand il n'en reste pas ; à égalité, le plus petit
+    identifiant. Une mention de moins de trois jours passe devant : c'est ce qu'on attend de soi.
+    Une réaction cède sa place au premier autre événement du sujet, qui en dit davantage.
     """
+    pool = sorted(
+        [note for note in batch if note.unread] or batch, key=lambda note: (-note.created_at.timestamp(), note.id)
+    )
+    recent = now() - MENTION_WINDOW
+    mention = next((note for note in pool if note.type in MENTIONS and note.created_at > recent), None)
+    if mention is not None:
+        return mention
+    if pool[0].type in REACTIONS:
+        return next((note for note in pool if note.type not in REACTIONS), pool[0])
+    return pool[0]
+
+
+def _order(main: Note, view: InboxView) -> tuple:
+    """Rang d'une ligne dans l'écran Inbox de Linear, d'après sa notification principale.
+
+    Par défaut, l'arrivée dans la boîte, la plus récente en tête, puis la création et
+    l'identifiant pour départager. Les réglages de Linear peuvent passer les lues après les
+    non-lues, inverser l'ordre ou classer par priorité du ticket — sans priorité, après la basse.
+    """
+    moved, created = main.moved_at.timestamp(), main.created_at.timestamp()
+    read_last = view.unread_first and not main.unread
+    if view.ordering == "priority":
+        return (read_last, (main.issue.priority if main.issue else 0) or 5, -moved, -created, main.id)
+    if view.ordering == "reverseMovedToInboxAt":
+        return (read_last, moved, created, main.id)
+    return (read_last, -moved, -created, main.id)
+
+
+def inbox_items(notes: list[Note], view: InboxView = InboxView()) -> list[Item]:
+    """Ce que l'écran Inbox de Linear montre : une ligne par sujet, dans son ordre.
+
+    Une notification y paraît tant qu'elle n'est ni rangée ni à la corbeille ; lue ou en
+    sommeil, seulement si les réglages de Linear le demandent. Le titre, la date et le lien d'une
+    ligne sont ceux de sa notification principale. Rouge tant qu'un événement du sujet n'a pas
+    été lu, violet quand tout l'a été sans être rangé ; en sommeil, elle ne compte nulle part.
+    """
+    shown = [
+        note
+        for note in notes
+        if not note.archived
+        and not note.stale
+        and (view.snoozed or not note.asleep)
+        and (view.read or note.unread)
+    ]
+    lines = sorted(
+        ((key, batch, _main(batch)) for key, batch in _group(shown).items()),
+        key=lambda line: _order(line[2], view),
+    )
     items: list[Item] = []
-    for key, batch in _group([note for note in notes if not note.archived and not note.stale]).items():
+    for key, batch, main in lines:
         awake = [note for note in batch if not note.asleep]
-        latest = max(batch, key=lambda note: note.updated_at)
-        oldest = min(awake or batch, key=lambda note: note.updated_at)
         faces = _people(batch)
         who = ", ".join(f"@{name}" for name in faces) or "Linear"
-        sleeping = [note.snoozed_until for note in batch if note.asleep and note.snoozed_until]
+        sleeping = [note.snoozed_until for note in batch if note.asleep]
         rest = f"réveil {until(min(sleeping))}" if sleeping and not awake else ""
         hot = any(note.unread for note in awake)
         state = "non lue(s)" if hot else "lue(s), pas encore rangée(s)" if awake else "en sommeil"
@@ -178,20 +228,23 @@ def inbox_items(notes: list[Note]) -> list[Item]:
             _item(
                 Kind.INBOX,
                 key,
-                _subject(latest),
-                latest.updated_at,
-                oldest.url or latest.url,
-                issue=latest.issue,
+                _subject(main),
+                main.moved_at,
+                main.url,
+                issue=main.issue,
                 detail=segments(
-                    _where(latest),
-                    ("who", f"notifié par @{latest.actor}" if latest.actor else ""),
-                    ("delay", since(latest.updated_at)),
+                    _where(main),
+                    ("who", f"notifié par @{main.actor}" if main.actor else ""),
+                    ("delay", since(main.moved_at)),
                     ("kind", _natures(batch)),
-                    ("text", _excerpt_of(batch)),
+                    ("text", _excerpt_of(main, batch)),
                     ("delay", rest),
                 ),
                 events=len(batch),
-                avatar=latest.actor_face,
+                # L'empreinte (masquage, ●) suit la dernière activité du sujet, pas la principale :
+                # celle-ci change avec la seule horloge, et une ligne masquée reviendrait sans rien de neuf.
+                stamp=max(note.updated_at for note in batch),
+                avatar=main.actor_face,
                 faces=tuple(faces.values()),
                 warm=not hot,
                 asleep=not awake,
@@ -217,7 +270,7 @@ def filed_items(notes: list[Note], cfg: Config) -> list[Item]:
 
     kept = [note for note in notes if (note.archived or note.stale) and when(note) > floor]
     items = []
-    for key, batch in _group(kept).items():
+    for key, batch in sorted(_group(kept).items(), key=lambda entry: max(map(when, entry[1])), reverse=True):
         latest = max(batch, key=when)
         natures = _natures(batch)
         # « ticket supprimé » est déjà le nom d'un événement : ne le dire qu'une fois.
@@ -342,10 +395,11 @@ def build_items(
     me: str,
     cfg: Config,
     impersonating: bool = False,
+    view: InboxView = InboxView(),
 ) -> list[Item]:
     items: list[Item] = []
     if not impersonating:
-        items += inbox_items(notes)
+        items += inbox_items(notes, view)
         items += filed_items(notes, cfg)
     # Décocher « Mes tickets » doit les retirer du menu, pas seulement cesser de les
     # rafraîchir : `work` reste rempli tant que les clôturés sont demandés.
@@ -357,8 +411,10 @@ def build_items(
     items = [
         replace(item, weight=0) if (not item.group.is_action or item.asleep) else item for item in items
     ]
+    # Chaque section arrive dans son propre ordre — celui de Linear pour la boîte, du plus récent
+    # au plus ancien ailleurs : le tri, stable, ne fait que les ranger l'une après l'autre.
     rank = {kind: index for index, kind in enumerate(ORDER)}
-    items.sort(key=lambda item: (rank[item.kind], -item.at.timestamp()))
+    items.sort(key=lambda item: rank[item.kind])
     return _dedupe(items)
 
 

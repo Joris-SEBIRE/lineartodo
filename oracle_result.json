@@ -1,0 +1,105 @@
+{
+ "oracle": [
+  {
+   "id": "4b05352f-003d-4826-bd83-3f6306af9ead",
+   "type": "documentNewComment",
+   "groupingKey": "document-thread#d787d832-898d-4265-9ddd-260eabcff488",
+   "createdAt": "2026-11-26T20:15:56.175Z",
+   "unsnoozedAt": null,
+   "readAt": null,
+   "snoozedUntilAt": null,
+   "archivedAt": null
+  },
+  {
+   "id": "586a2e14-721e-46a0-8165-483758b9e139",
+   "type": "documentNewComment",
+   "groupingKey": "document-thread#e13dc183-0a92-4ab5-92b8-527529785044",
+   "createdAt": "2026-11-26T20:13:13.966Z",
+   "unsnoozedAt": null,
+   "readAt": null,
+   "snoozedUntilAt": null,
+   "archivedAt": null
+  },
+  {
+   "id": "02e898cd-1d09-4581-b59f-f9a2ba4adb5c",
+   "type": "documentNewComment",
+   "groupingKey": "document-thread#f9c0823b-c993-43c8-9f84-2b15106c80dc",
+   "createdAt": "2026-11-26T20:07:15.761Z",
+   "unsnoozedAt": null,
+   "readAt": null,
+   "snoozedUntilAt": null,
+   "archivedAt": null
+  },
+  {
+   "id": "18f9e31f-4d0c-45e6-a9e8-409f532c02f2",
+   "type": "documentNewComment",
+   "groupingKey": "document-thread#160c3f55-6b5d-4f6a-853c-9ce09061bf90",
+   "createdAt": "2026-11-26T20:04:40.535Z",
+   "unsnoozedAt": null,
+   "readAt": null,
+   "snoozedUntilAt": null,
+   "archivedAt": null
+  },
+  {
+   "id": "6dc6e78e-3a30-4dc5-8029-e656e29de09d",
+   "type": "documentNewComment",
+   "groupingKey": "document-thread#db919493-22b9-479e-ba51-0f94918ef4ff",
+   "createdAt": "2026-11-26T18:05:27.714Z",
+   "unsnoozedAt": null,
+   "readAt": "2026-11-26T18:05:47.565Z",
+   "snoozedUntilAt": null,
+   "archivedAt": null
+  },
+  {
+   "id": "908b5b7b-eb94-44d0-a59e-4252ea00b42f",
+   "type": "documentNewComment",
+   "groupingKey": "document-thread#0057a041-4462-4d3b-b65b-671e5c355ec1",
+   "createdAt": "2026-11-26T18:02:44.846Z",
+   "unsnoozedAt": null,
+   "readAt": "2026-11-26T18:02:58.894Z",
+   "snoozedUntilAt": null,
+   "archivedAt": null
+  },
+  {
+   "id": "ef204e67-80e5-4e37-9608-ba10b29b0316",
+   "type": "documentThreadResolved",
+   "groupingKey": "document-thread#7a21e16b-24e8-418a-acfe-c9d3288d8882",
+   "createdAt": "2026-11-26T16:41:55.033Z",
+   "unsnoozedAt": null,
+   "readAt": null,
+   "snoozedUntilAt": null,
+   "archivedAt": null
+  },
+  {
+   "id": "a413f949-e267-466d-9127-1a83bfff6ef1",
+   "type": "issueCommentMention",
+   "groupingKey": "issue#8d88d58c-7d64-458d-9556-3ab470da73d9",
+   "createdAt": "2026-11-26T09:55:41.761Z",
+   "unsnoozedAt": null,
+   "readAt": "2026-11-26T10:35:02.763Z",
+   "snoozedUntilAt": null,
+   "archivedAt": null
+  },
+  {
+   "id": "608e0456-654c-42d9-8469-afa6dcccc6b5",
+   "type": "issueNewComment",
+   "groupingKey": "issue#9a1087d5-33ae-474f-98ad-fd08c7fab311",
+   "createdAt": "2026-11-10T08:25:48.160Z",
+   "unsnoozedAt": null,
+   "readAt": "2026-11-10T08:54:50.540Z",
+   "snoozedUntilAt": null,
+   "archivedAt": null
+  }
+ ],
+ "linear_todo": [
+  "4b05352f-003d-4826-bd83-3f6306af9ead",
+  "586a2e14-721e-46a0-8165-483758b9e139",
+  "02e898cd-1d09-4581-b59f-f9a2ba4adb5c",
+  "18f9e31f-4d0c-45e6-a9e8-409f532c02f2",
+  "6dc6e78e-3a30-4dc5-8029-e656e29de09d",
+  "908b5b7b-eb94-44d0-a59e-4252ea00b42f",
+  "ef204e67-80e5-4e37-9608-ba10b29b0316",
+  "a413f949-e267-466d-9127-1a83bfff6ef1",
+  "608e0456-654c-42d9-8469-afa6dcccc6b5"
+ ]
+}

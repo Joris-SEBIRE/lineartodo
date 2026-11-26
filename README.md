@@ -116,7 +116,11 @@ suivants.
 
 ## Utilisation
 
-- Clic sur une ligne : ouvre le ticket, le message ou le projet dans Linear.
+- Clic sur une ligne : ouvre le ticket, le message ou le projet dans Linear. Dans la boîte, c'est
+  la notification qui représente le sujet, celle que l'écran Inbox met en avant — la plus récente
+  des non-lues, ou de toutes quand il n'en reste pas ; une mention de moins de trois jours passe
+  devant, une réaction cède la place au premier autre événement. Le titre et la date de la ligne
+  sont les siens.
 - **⌥** maintenu : la ligne devient « Masquer », et l'élément disparaît jusqu'à sa prochaine
   activité. Le masquage est local, rien n'est écrit sur Linear.
 - **⌘** maintenu : « Copier le lien ». **⌃** maintenu : « Copier l'identifiant » (`ENG-142`), de
@@ -145,9 +149,18 @@ suivants.
   ouverte ou non.
 - Un ticket supprimé emporte ses notifications au même endroit, marquées « ticket supprimé »,
   même si Linear les laisse non lues dans son compteur : elles ne comptent plus, puisque rien ne
-  pourrait les éteindre.
-- Un sujet remis à plus tard par Linear reste dans la boîte, avec l'heure de son réveil, sans
-  compter dans aucune pastille.
+  pourrait les éteindre. Seule l'annonce de la suppression reste dans la boîte, comme chez Linear.
+- Un sujet remis à plus tard (snooze) quitte la boîte jusqu'à son réveil, comme dans Linear. Ses
+  notifications y reviennent datées de leur réveil, et la ligne prend cette date si l'une d'elles
+  la représente. Linear n'endort que les notifications déjà là : une nouvelle, arrivée pendant le
+  sommeil, fait reparaître le sujet à sa propre date. Si Linear est réglé pour montrer les sujets en sommeil
+  (« Show snoozed »), ils restent ici aussi, avec l'heure de leur réveil, sans compter dans aucune
+  pastille.
+- Les réglages d'affichage de l'Inbox de Linear sont suivis : « Show read » décoché, les
+  notifications lues n'y paraissent plus, et la pastille bleue reste à zéro ; « Show unread first »,
+  l'ordre inversé et le tri par priorité changent l'ordre des lignes. Les onglets Priority et
+  Other, dont l'API ne dit pas le filtre, et le rangement en rubriques ne se reproduisent pas : la
+  boîte est ici d'un seul tenant, et une ligne en tête de section le dit.
 - Le délai « depuis X » prend la couleur de la pastille de la ligne : rouge pour ce qui n'a pas
   encore été vu, bleu pour ce qui attend d'être traité, gris quand la ligne ne compte rien. Les
   pastilles grises — nombre d'événements, état du ticket — ne comptent jamais.
@@ -164,8 +177,11 @@ suivants.
   commencé, disque coché pour terminé, disque barré pour annulé ou doublon, corbeille pour
   supprimé — un ticket à la corbeille n'a pas d'état d'avancement, seulement une fin.
 - Un anneau se remplit autour de la photo, dans le sens horaire, jusqu'au prochain cycle.
-- Chaque section est triée du plus récent au plus ancien : date de notification dans la boîte et
-  son histoire, date de mouvement pour les tickets.
+- La boîte suit l'ordre de Linear : l'arrivée dans la boîte de la notification qui représente
+  le sujet — sa création, ou son réveil —, la plus récente en tête. Cette notification se choisit
+  d'abord parmi les non-lues : en lire une peut changer la date et le rang de sa ligne, vers le
+  haut comme vers le bas. Les autres sections vont du plus récent au plus ancien : date de
+  rangement pour l'histoire de la boîte, date de mouvement pour les tickets.
 
 Le menu se met à jour pendant qu'il est ouvert, sans qu'il faille le refermer.
 
@@ -176,10 +192,11 @@ Une seule instance tourne à la fois, garantie par un verrou sur
 
 Dans l'ordre où on les lit, du plus utile au moins utile :
 
-1. **Ma boîte de réception** — tout ce qui s'y trouve encore, lu ou non, du plus récent au plus
-   ancien. Une ligne par sujet, comme dans Linear : un ticket qui a reçu trois commentaires et une
-   assignation fait une ligne, pas quatre. Sur un document, c'est une ligne par fil de
-   commentaires : deux fils de trois messages font deux lignes.
+1. **Ma boîte de réception** — ce que montre l'écran Inbox de Linear, dans son ordre : ce qui
+   n'est pas rangé, lu ou non selon son réglage. Une ligne par sujet, regroupée par la clé de
+   Linear : un ticket qui a reçu trois commentaires et une assignation fait une ligne, pas
+   quatre. Sur un document, c'est une ligne par fil de commentaires : deux fils de trois messages
+   font deux lignes.
 2. **Tickets qui me sont assignés** — ceux qui ne sont pas clos, du plus récemment bougé au plus
    dormant. Le visage est celui du **créateur** : l'assigné, c'est toi, il n'apprendrait rien. Ce
    qui retient un ticket porte son étiquette rouge sur la ligne : `en retard`, `bloqué`, `urgent`,
@@ -195,9 +212,9 @@ lui-même au bas de « Mes tickets », sans qu'une section ait à le dire.
 **Un sujet, une ligne, une unité.** Une ligne vaut un, et sa pastille porte ce un : les lignes
 d'une section s'additionnent au nombre de son titre, et les sections au badge de la barre. Deux
 dans la pastille bleue, ce sont deux lignes marquées d'un 1 bleu — la somme se vérifie à l'œil.
-Le nombre d'événements du sujet se lit à part, en pastille grise, et ne compte nulle part. Le
-compteur de Linear, lui, additionne des notifications : trois commentaires sur un même ticket font
-3 chez lui et 1 ici, exactement comme sa boîte n'affiche qu'une ligne.
+Le nombre d'événements du sujet se lit à part, en pastille grise, et ne compte nulle part. La
+pastille de Linear compte elle aussi des sujets ; c'est le compteur de son API qui additionne des
+notifications : trois commentaires sur un même ticket y font 3, et 1 ici comme dans sa barre.
 
 Le deuxième renseignement d'une ligne dit toujours à qui appartient le visage : « notifié par »
 dans la boîte, « créé par » dans tes tickets, « terminé par » ou « supprimé par » dans l'histoire.
